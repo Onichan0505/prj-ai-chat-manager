@@ -22,6 +22,12 @@
 
 Webのチャットメニューの「Move to project」かドラッグ操作で、既存チャットを個別移動できる。GPTで作成したチャットは移動不可。共有、メモリ、ワークスペース設定に応じて対象が制限される。移動したチャットには移動先の指示やファイルの文脈が適用される。個人利用のMVPでは非共有の移動先だけを案内し、共有状態が不明な場合は保留する。「Remove from project」が表示されれば履歴に戻せる。元の所属を再現できるかは対象ごとに確かめる。APIによる復元や、ZIPで元のサイドバーを再構築する経路は確認できなかった。 [公式プロジェクト](https://help.openai.com/en/articles/10169521-projects-in-chatgpt) [会話データ移行](https://help.openai.com/en/articles/9106926-transfer-exported-conversations-between-chatgpt-accounts)
 
+2026年11月29日、Windows 11のChatGPTデスクトップ版で、ユーザーが検証用の会話1件を公式UIからプロジェクトに移動した。移動直後はプロジェクト内とサイドバーの「最近の項目」の両方に表示され、アプリを開き直した後も「最近の項目」に残った。ユーザーは、その後のプロジェクトからの取り外しと元の状態への復元ができたと報告した。デスクトップ版のビルド番号は未確認。出典はユーザー提供の画面と操作報告。
+
+2026年11月30日、同じ検証用の会話をプロジェクトに入れた状態で個別にアーカイブした。ユーザーの報告では、「最近の項目」とプロジェクト内の一覧の両方から消えた。Windows版の設定にある「アーカイブ済みチャット」では「プロジェクトなし」に表示されたが、解除後は元のプロジェクト内と「最近の項目」の両方に再表示された。出典はユーザーの操作報告と解除前後の画面。 [公式のアーカイブ・解除手順](https://help.openai.com/ja-jp/articles/8809935-deleting-and-archiving-chats-in-chatgpt)
+
+同日、Windows版のサイドバーを「優先度」と日付別の表示に切り替えると、検証用の会話は「今日」にプロジェクト名付きで表示された。「表示」メニューで確認できた切り替えは「優先セクション」「Work」「Chat」「ピン留め」「予定済み」。プロジェクト所属の会話だけを除外する項目は表示されなかった。出典はユーザー提供の操作画面。
+
 ### 方式の比較
 
 - **公式ZIP＋公式画面で手動移動** — 採用。認証は公式クライアント内で完結。アプリは承認済み作業リストを表示し、移動はユーザーが行う。規模が大きいほど手作業が増え、完了はユーザー申告として記録する。
@@ -79,6 +85,16 @@ CLIの履歴は `cleanupPeriodDays`（公式の既定値は30日）の影響を�
 - セクション移動、同じApp Server接続への変更通知、再起動後の保持、元の所属と並び順への復元、未割当への復元を確認した。スレッドID、作業フォルダの実パス、rolloutのSHA-256が一致した。
 - 同じ合成プロファイルで別のApp Serverプロセスを起動し、改めて一覧を取得すると移動と復元が見えた。別プロセスには自動通知が届かなかった。公式仕様の通知対象は操作を処理したApp Serverに接続中のクライアント。 [App Serverの通知仕様](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md#thread-section-moves)
 - 実機に入っているWindowsデスクトップ版のパッケージは `OpenAI.Codex 26.1120.6357.0`。パッケージ情報だけを確認した。Windowsデスクトップ版が分類先を表示する条件、表示中の再読み込みや再起動が必要か、同時編集時に状態を守れるかは、実履歴から隔離したデスクトップ環境で検証するまで未確定。
+
+### Windowsデスクトップ版 Codex のサイドバー
+
+2026年11月30日、Windows 11のChatGPTデスクトップアプリでCodexに切り替え、検証用の空フォルダーで会話1件を作成した。会話は作業フォルダー配下と「最近の項目」の両方に表示された。会話の右上メニューでピン留めとアーカイブを確認したが、セクションを指定して移動する項目は表示されなかった。出典はユーザー提供の操作画面。App Serverのカスタムセクションをデスクトップ版が表示するかは未確認。 [デスクトップ版の整理機能](https://learn.chatgpt.com/docs/projects?surface=app#organize-projects-and-chats) [App Serverのセクション操作](https://learn.chatgpt.com/docs/app-server#organize-threads-into-sections)
+
+同日、公式UIで検証用の会話をピン留めすると、直後に「ピン留め」へ表示され、作業フォルダー配下と「最近の項目」からは表示が消えた。解除後は両方に再表示され、「最近の項目」では操作前の先頭から2番目に表示位置が変わった。Codexモードのコマンドメニューでも「アクション」を対象に検索したが、セクションを作成・移動する操作は表示されなかった。出典はユーザー提供の操作画面と操作報告。表示順が変わった原因と作業フォルダーの実パスは未確認。
+
+同日、普段のWindowsアカウントで履歴を隔離してデスクトップ表示を検証できる経路を調査した。公開環境変数の適用先にはCLIとApp Serverが含まれるが、Windowsデスクトップ版を別プロファイルで並行起動する公開手順は確認できなかった。公式のSSH接続手順は接続先でのCodex認証が前提で、Windowsネイティブのローカル履歴の表示を検証する経路とは異なる。ネイティブ画面へのカスタムセクション反映は未確認のままとする。 [公開環境変数](https://learn.chatgpt.com/docs/config-file/environment-variables#core-locations) [Windowsアプリ](https://learn.chatgpt.com/docs/app/windows) [SSH接続](https://learn.chatgpt.com/docs/remote-connections#connect-to-an-ssh-host)
+
+2026年11月30日、実機の `OpenAI.Codex 26.1120.6357.0` に同梱されている `codex.exe`（CLI `0.171.0-alpha.13.2`）で公開スキーマを生成した。`CODEX_HOME` と `CODEX_SQLITE_HOME` は空の一時フォルダーに設定し、終了時も0件だった。通常版スキーマに `threadSection/list`、`threadSection/create`、`thread/section/move` が含まれることを確認した。出典はインストール済みパッケージの版情報、同梱CLIの版情報と生成スキーマ。デスクトップ画面でのカスタムセクションの表示は未確認。 [公式のスキーマ生成手順](https://learn.chatgpt.com/docs/app-server)
 
 ### 合成エクスポートの取り込みとWindows配布
 

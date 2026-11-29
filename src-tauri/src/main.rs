@@ -6,7 +6,9 @@ mod selected_file;
 
 use std::{io::BufReader, sync::Mutex};
 
-use catalog::{Catalog, ModelCandidate, ModelInputs, Preview, RuleInput, Service, Snapshot};
+use catalog::{
+    BackupReason, Catalog, ModelCandidate, ModelInputs, Preview, RuleInput, Service, Snapshot,
+};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -132,8 +134,8 @@ fn apply_preview(state: State<'_, Store>, token: String, ids: Vec<i64>) -> Comma
 }
 
 #[tauri::command]
-fn create_backup(state: State<'_, Store>) -> CommandResult<()> {
-    store(&state)?.backup().map(drop).map_err(message)
+fn create_backup(state: State<'_, Store>) -> CommandResult<String> {
+    store(&state)?.backup(BackupReason::Manual).map_err(message)
 }
 
 #[tauri::command]

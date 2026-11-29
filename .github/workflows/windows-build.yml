@@ -3,7 +3,17 @@ name: Windows desktop build
 on:
   push:
     branches: [feat/phase-1-codex-protocol]
-    paths: ['.github/workflows/windows-build.yml']
+    paths:
+      - '.github/workflows/windows-build.yml'
+      - 'tests/probes/windows-install-smoke.ps1'
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'crates/**'
+      - 'Cargo.*'
+      - 'package*.json'
+      - 'index.html'
+      - 'tsconfig.json'
+      - 'vite.config.ts'
   workflow_dispatch:
 
 permissions:
@@ -52,6 +62,9 @@ jobs:
           }
       - run: cargo test --workspace --release --features custom-protocol --locked
       - run: cargo clippy --workspace --release --features custom-protocol --all-targets --locked -- -D warnings
+      - name: Install, start and uninstall both packages
+        shell: pwsh
+        run: ./tests/probes/windows-install-smoke.ps1 target/release/bundle
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: unsigned-windows-x64-installers

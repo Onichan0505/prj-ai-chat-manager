@@ -2,7 +2,7 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use chat_import::{Conversation, ImportReport};
@@ -128,12 +128,58 @@ pub struct Event {
     time: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BackupReason {
+    Manual,
+    BeforeApply,
+    BeforeRestore,
+    BeforeProjectPlan,
+}
+
+impl BackupReason {
+    fn code(self) -> &'static str {
+        match self {
+            Self::Manual => "manual",
+            Self::BeforeApply => "beforeApply",
+            Self::BeforeRestore => "beforeRestore",
+            Self::BeforeProjectPlan => "beforeProjectPlan",
+        }
+    }
+
+    fn read(path: &Path) -> Option<(Self, u64)> {
+        let metadata = fs::symlink_metadata(path).ok()?;
+        if !metadata.is_file() || metadata.len() > 64 {
+            return None;
+        }
+        let contents = fs::read_to_string(path).ok()?;
+        let (code, date) = contents.split_once(' ')?;
+        let reason = [
+            Self::Manual,
+            Self::BeforeApply,
+            Self::BeforeRestore,
+            Self::BeforeProjectPlan,
+        ]
+        .into_iter()
+        .find(|reason| reason.code() == code)?;
+        Some((reason, date.parse().ok()?))
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Backup {
+    id: String,
+    created_at: Option<u64>,
+    reason: Option<BackupReason>,
+}
+
 #[derive(Serialize)]
 pub struct Snapshot {
     genres: Vec<Genre>,
     rules: Vec<Rule>,
     chats: Vec<Chat>,
-    backups: Vec<String>,
+    backups: Vec<Backup>,
     events: Vec<Event>,
     projects: Vec<ManualProject>,
 }
@@ -237,10 +283,30 @@ impl Catalog {
             if entry.file_type()?.is_file()
                 && let Some(id) = backup_id(&entry.file_name().to_string_lossy())
             {
-                backups.push(id);
+                let (reason, created_at) =
+                    match BackupReason::read(&self.backup_dir.join(format!("{id}.reason"))) {
+                        Some((reason, time)) => (Some(reason), Some(time)),
+                        None => (
+                            None,
+                            entry
+                                .metadata()
+                                .ok()
+                                .and_then(|metadata| metadata.modified().ok())
+                                .and_then(timestamp),
+                        ),
+                    };
+                backups.push(Backup {
+                    id,
+                    created_at,
+                    reason,
+                });
             }
         }
-        backups.sort();
+        backups.sort_by(|a, b| {
+            b.created_at
+                .cmp(&a.created_at)
+                .then_with(|| a.id.cmp(&b.id))
+        });
         let projects = self
             .db
             .prepare(
@@ -474,7 +540,7 @@ impl Catalog {
         if changes.is_empty() || changes.len() != ids.len() {
             return Err(CatalogError::Invalid);
         }
-        self.backup()?;
+        self.backup(BackupReason::BeforeApply)?;
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -497,19 +563,24 @@ impl Catalog {
         Ok(count)
     }
 
-    pub fn backup(&self) -> Result<String, CatalogError> {
+    pub fn backup(&self, reason: BackupReason) -> Result<String, CatalogError> {
         let id = Uuid::new_v4().to_string();
         let temp = self.backup_dir.join(format!("{id}.partial"));
         let destination = self.backup_dir.join(format!("{id}.sqlite3"));
+        let reason_path = self.backup_dir.join(format!("{id}.reason"));
         let result = (|| {
             self.db
                 .backup(MAIN_DB, &temp, None::<fn(rusqlite::backup::Progress)>)?;
             validate_backup(&temp)?;
+            // Publish the backup only after its display metadata has been written.
+            let created_at = timestamp(SystemTime::now()).ok_or(CatalogError::Backup)?;
+            fs::write(&reason_path, format!("{} {created_at}", reason.code()))?;
             fs::rename(&temp, &destination)?;
             Ok(id)
         })();
         if result.is_err() {
             let _ = fs::remove_file(temp);
+            let _ = fs::remove_file(reason_path);
         }
         result
     }
@@ -519,7 +590,7 @@ impl Catalog {
         let path = self.backup_dir.join(format!("{id}.sqlite3"));
         validate_backup(&path)?;
         let previous_revision = revision(&self.db)?;
-        self.backup()?;
+        self.backup(BackupReason::BeforeRestore)?;
         self.db
             .restore(MAIN_DB, path, None::<fn(rusqlite::backup::Progress)>)?;
         self.preview = None;
@@ -555,7 +626,7 @@ impl Catalog {
         if !eligible {
             return Err(CatalogError::Invalid);
         }
-        self.backup()?;
+        self.backup(BackupReason::BeforeProjectPlan)?;
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -686,6 +757,10 @@ fn backup_id(filename: &str) -> Option<String> {
         .map(|id| id.to_string())
 }
 
+fn timestamp(time: SystemTime) -> Option<u64> {
+    u64::try_from(time.duration_since(UNIX_EPOCH).ok()?.as_millis()).ok()
+}
+
 fn validate_backup(path: &Path) -> Result<(), CatalogError> {
     if !fs::symlink_metadata(path)
         .map_err(|_| CatalogError::Backup)?
@@ -754,10 +829,47 @@ mod tests {
         assert_eq!(catalog.apply(&preview.token, &[id]).unwrap(), 1);
         assert_eq!(catalog.snapshot().unwrap().chats[0].genre_id, Some(1));
         assert!(catalog.apply(&preview.token, &[id]).is_err());
-        let backup = catalog.snapshot().unwrap().backups[0].clone();
-        catalog.restore(&backup).unwrap();
-        assert_eq!(catalog.snapshot().unwrap().chats[0].genre_id, None);
+        let snapshot = catalog.snapshot().unwrap();
+        let backup = &snapshot.backups[0];
+        assert_eq!(backup.reason, Some(BackupReason::BeforeApply));
+        assert!(backup.created_at.is_some());
+        catalog.restore(&backup.id).unwrap();
+        let restored = catalog.snapshot().unwrap();
+        assert_eq!(restored.chats[0].genre_id, None);
+        assert!(
+            restored
+                .backups
+                .iter()
+                .any(|backup| backup.reason == Some(BackupReason::BeforeRestore))
+        );
         assert!(catalog.excerpts.is_empty());
+    }
+
+    #[test]
+    fn backup_list_orders_recognized_and_legacy_files_by_date() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut catalog = Catalog::open(directory.path()).unwrap();
+        let legacy = catalog.backup(BackupReason::Manual).unwrap();
+        fs::remove_file(catalog.backup_dir.join(format!("{legacy}.reason"))).unwrap();
+        let old_date = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let legacy_file = fs::File::options()
+            .write(true)
+            .open(catalog.backup_dir.join(format!("{legacy}.sqlite3")))
+            .unwrap();
+        legacy_file
+            .set_times(fs::FileTimes::new().set_modified(old_date))
+            .unwrap();
+        drop(legacy_file);
+        let manual = catalog.backup(BackupReason::Manual).unwrap();
+
+        let snapshot = catalog.snapshot().unwrap();
+        assert_eq!(snapshot.backups.len(), 2);
+        assert_eq!(snapshot.backups[0].id, manual);
+        assert_eq!(snapshot.backups[0].reason, Some(BackupReason::Manual));
+        assert_eq!(snapshot.backups[1].id, legacy);
+        assert_eq!(snapshot.backups[1].reason, None);
+        assert_eq!(snapshot.backups[1].created_at, Some(1_700_000_000_000));
+        catalog.restore(&legacy).unwrap();
     }
 
     #[test]
@@ -823,6 +935,12 @@ mod tests {
         catalog.report_project_move(id, "confirmed").unwrap();
         let snapshot = catalog.snapshot().unwrap();
         assert_eq!(snapshot.backups.len(), 2);
+        assert!(
+            snapshot
+                .backups
+                .iter()
+                .any(|backup| backup.reason == Some(BackupReason::BeforeProjectPlan))
+        );
         assert_eq!(snapshot.projects[0].status, "confirmed");
         assert_eq!(snapshot.projects[0].previous, "所属なし");
     }

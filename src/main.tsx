@@ -15,8 +15,10 @@ type Chat = {
   genreId: number | null;
 };
 type Event = { id: number; action: string; count: number; time: string };
+type BackupReason = 'manual' | 'beforeApply' | 'beforeRestore' | 'beforeProjectPlan';
+type Backup = { id: string; createdAt: number | null; reason: BackupReason | null };
 type ProjectMove = { chatId: number; previous: string; destination: string; status: 'planned' | 'confirmed' | 'held' };
-type Snapshot = { genres: Genre[]; rules: Rule[]; chats: Chat[]; backups: string[]; events: Event[]; projects: ProjectMove[] };
+type Snapshot = { genres: Genre[]; rules: Rule[]; chats: Chat[]; backups: Backup[]; events: Event[]; projects: ProjectMove[] };
 type Proposal = { chatId: number; fromGenreId: number | null; toGenreId: number; method: 'rule' | 'model' };
 type Preview = { token: string; changes: Proposal[]; conflicts: number; unresolved: number };
 type ImportResult = { count: number; skipped: number };
@@ -28,6 +30,18 @@ const actionNames: Record<string, string> = {
   project_plan: '移動予定を記録', project_report: 'ChatGPTの申告を記録',
 };
 const moveStatus = { planned: '移動予定', confirmed: 'ユーザー確認済み', held: '保留' };
+const backupReasonNames: Record<BackupReason, string> = {
+  manual: '手動作成',
+  beforeApply: '分類の適用前',
+  beforeRestore: '復元前の退避',
+  beforeProjectPlan: 'ChatGPTの移動予定を保存する前',
+};
+
+function backupLabel(backup: Backup) {
+  const time = backup.createdAt === null ? '日時不明' : new Date(backup.createdAt).toLocaleString('ja-JP');
+  const reason = backup.reason === null ? '作成理由不明' : backupReasonNames[backup.reason];
+  return `${time} · ${reason} · ${backup.id.slice(0, 8)}`;
+}
 
 function App() {
   const [snapshot, setSnapshot] = useState(empty);
@@ -50,6 +64,7 @@ function App() {
   const [previous, setPrevious] = useState('');
   const [destination, setDestination] = useState('');
   const [privateConfirmed, setPrivateConfirmed] = useState(false);
+  const selectedBackup = snapshot.backups.find(({ id }) => id === backup);
 
   async function refresh() {
     setSnapshot(await invoke<Snapshot>('snapshot'));
@@ -108,6 +123,13 @@ function App() {
     });
   }
 
+  function openChatGpt() {
+    void run(async () => {
+      await invoke('open_chatgpt');
+      setNotice('ChatGPTの会話メニューから「プロジェクトに移動」を選んでください');
+    });
+  }
+
   function submitGenre(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void run(async () => {
@@ -151,7 +173,7 @@ function App() {
         <div className="preview-actions">
           <label><input checked={useModel} type="checkbox" onChange={(event) => setUseModel(event.target.checked)} /> ローカルAIを使用</label>
           <button className="primary" disabled={busy || !snapshot.chats.length}
-            onClick={() => void run(makePreview)}>分類をプレビュー</button>
+            onClick={() => void run(makePreview)}>アプリ内の分類をプレビュー</button>
         </div>
       </header>
       <div className="status" role="status" aria-live="polite">{busy ? '処理中…' : notice}</div>
@@ -228,24 +250,30 @@ function App() {
         </aside>
         <div className="workspace">
           {preview && <section className="card preview">
-            <h2>分類のプレビュー</h2>
+            <h2>アプリ内の分類プレビュー</h2>
             <p>変更 {preview.changes.length}件、ルール衝突 {preview.conflicts}件、候補なし {preview.unresolved}件</p>
             {preview.changes.length > 0 && <>
               <button onClick={() => setSelected(selected.length ? [] : preview.changes.map(({ chatId }) => chatId))}>
                 {selected.length ? '選択を解除' : '全件を選択'}
               </button>
               <ul className="result-list">
-                {preview.changes.map((change) => <li key={change.chatId}>
-                  <label>
-                    <input type="checkbox" checked={selected.includes(change.chatId)}
-                      onChange={(event) => setSelected(event.target.checked ? [...selected, change.chatId] : selected.filter((id) => id !== change.chatId))} />
-                    <span>{chatTitle(chatted.get(change.chatId))}</span>
-                    <span className="transition">
-                      {genreLabel(change.fromGenreId)} → {genreLabel(change.toGenreId)}
-                      <small>{change.method === 'model' ? 'ローカルAI' : 'キーワード'}</small>
-                    </span>
-                  </label>
-                </li>)}
+                {preview.changes.map((change) => {
+                  const chat = chatted.get(change.chatId);
+                  return <li key={change.chatId}>
+                    <label>
+                      <input type="checkbox" checked={selected.includes(change.chatId)}
+                        onChange={(event) => setSelected(event.target.checked ? [...selected, change.chatId] : selected.filter((id) => id !== change.chatId))} />
+                      <span className="preview-chat">
+                        {chatTitle(chat)}
+                        {chat && <small>{serviceName[chat.service]}・{chat.scope}</small>}
+                      </span>
+                      <span className="transition">
+                        {genreLabel(change.fromGenreId)} → {genreLabel(change.toGenreId)}
+                        <small>{change.method === 'model' ? 'ローカルAI' : 'キーワード'}</small>
+                      </span>
+                    </label>
+                  </li>;
+                })}
               </ul>
             </>}
             <div className="actions">
@@ -253,18 +281,15 @@ function App() {
                 const count = await invoke<number>('apply_preview', { token: preview.token, ids: selected });
                 clearPlan();
                 await refresh();
-                setNotice(`${count}件のローカル分類を適用しました`);
-              })}>{selected.length}件を承認して適用</button>
+                setNotice(`${count}件をAI Chat Manager内で分類しました`);
+              })}>{selected.length}件を承認してアプリ内に適用</button>
               <button onClick={clearPlan}>閉じる</button>
             </div>
           </section>}
           <section className="card history">
             <div className="section-top">
               <h1>チャット履歴 <span>{matches.length}件</span></h1>
-              <button disabled={busy} onClick={() => void run(async () => {
-                await invoke('open_chatgpt');
-                setNotice('ChatGPTの会話メニューから「プロジェクトに移動」を選んでください');
-              })}>ChatGPTを開く</button>
+              <button disabled={busy} onClick={openChatGpt}>ChatGPT公式画面を開く</button>
             </div>
             <div className="fields filters">
               <label>タイトルまたは会話ID
@@ -296,16 +321,16 @@ function App() {
                       setPrevious(move?.previous ?? '');
                       setDestination(move?.destination ?? genreLabel(chat.genreId));
                       setPrivateConfirmed(false);
-                    }}>{projectMoves.has(chat.id) ? moveStatus[projectMoves.get(chat.id)!.status] : '移動を準備'}</button>}
+                    }}>{projectMoves.has(chat.id) ? `ChatGPT移動（${moveStatus[projectMoves.get(chat.id)!.status]}）` : 'ChatGPTの移動を準備'}</button>}
                 </li>)}
               </ul>}
             {matches.length > 300 && <p>先頭300件を表示しています。絞り込むと残りを確認できます。</p>}
           </section>
           {projectChat !== null && <section className="card">
-            <h2>ChatGPTプロジェクトへの移動</h2>
+            <h2>ChatGPT公式プロジェクトへの手動移動</h2>
             <p>{chatTitle(chatted.get(projectChat))}</p>
             {selectedProject && <p>{selectedProject.previous} → {selectedProject.destination}・{moveStatus[selectedProject.status]}</p>}
-            <p>ChatGPTで現在の所属と移動先を確認し、移動先が非共有の場合だけ進めてください。記録後は公式画面の会話メニューから個別に移動します。</p>
+            <p>ChatGPTで現在の所属と非共有の移動先を確認してください。ここで予定を保存した後、ChatGPT公式画面の会話メニューから「プロジェクトに移動」を選びます。</p>
             <div className="fields">
               <label>現在の所属（なければ「所属なし」）
                 <input maxLength={140} value={previous} onChange={(event) => setPrevious(event.target.value)} />
@@ -324,8 +349,9 @@ function App() {
                   await invoke('record_project_plan', { id: projectChat, previous, destination, privateConfirmed });
                   clearPlan();
                   await refresh();
-                  setNotice('変更前の状態を保存しました。ChatGPTで個別に移動してください');
+                  setNotice('移動予定を保存しました。ChatGPT公式画面で手動移動してください');
                 })}>承認して移動予定を保存</button>
+              {selectedProject && <button disabled={busy} onClick={openChatGpt}>ChatGPT公式画面を開く</button>}
               {selectedProject && selectedProject.status !== 'confirmed' &&
                 (['confirmed', 'held'] as const).map((status) => <button key={status} disabled={busy}
                   onClick={() => void run(async () => {
@@ -340,24 +366,27 @@ function App() {
             <h2>バックアップと処理ログ</h2>
             <div className="actions">
               <button disabled={busy} onClick={() => void run(async () => {
-                await invoke('create_backup');
+                const id = await invoke<string>('create_backup');
                 await refresh();
+                setBackup(id);
+                setRestoreReady(false);
                 setNotice('ローカルバックアップを作成しました');
               })}>バックアップを作成</button>
-              <select aria-label="復元するバックアップ" value={backup} onChange={(event) => {
+              <select className="backup-selector" aria-label="復元するバックアップ" value={selectedBackup?.id ?? ''} disabled={busy} onChange={(event) => {
                 setBackup(event.target.value);
                 setRestoreReady(false);
               }}>
                 <option value="">復元するバックアップを選択</option>
-                {snapshot.backups.map((id) => <option key={id} value={id}>{id}</option>)}
+                {snapshot.backups.map((entry) => <option key={entry.id} value={entry.id}>{backupLabel(entry)}</option>)}
               </select>
-              <button disabled={busy || !backup} onClick={() => setRestoreReady(true)}>復元を確認</button>
+              <button disabled={busy || !selectedBackup} onClick={() => setRestoreReady(true)}>復元を確認</button>
             </div>
-            {restoreReady && <div className="restore">
-              <p>現在のローカルデータを退避し、選択した時点へ戻します。</p>
+            {restoreReady && selectedBackup && <div className="restore">
+              <p>現在のローカルデータを退避し、選んだバックアップから復元します。</p>
+              <p>{backupLabel(selectedBackup)}</p>
               <div className="actions">
                 <button className="primary" disabled={busy} onClick={() => void run(async () => {
-                  await invoke('restore_backup', { id: backup });
+                  await invoke('restore_backup', { id: selectedBackup.id });
                   clearPlan();
                   setRestoreReady(false);
                   await refresh();
