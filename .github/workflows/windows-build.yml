@@ -28,9 +28,30 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run build
       - run: cargo fmt --all --check
-      - run: cargo test --workspace --locked
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: npm run tauri -- build
+      - name: Verify both installers and launch the application
+        shell: pwsh
+        run: |
+          $exe = @(Get-ChildItem target/release/bundle/nsis -Filter '*.exe' -File)
+          $msi = @(Get-ChildItem target/release/bundle/msi -Filter '*.msi' -File)
+          if ($exe.Count -ne 1 -or $msi.Count -ne 1) { throw 'Expected one EXE and one MSI installer' }
+          Get-FileHash $exe[0].FullName, $msi[0].FullName
+          $app = (Resolve-Path 'target/release/ai-chat-manager.exe').Path
+          $catalog = Join-Path $env:LOCALAPPDATA 'com.aichatmanager.desktop/catalog.sqlite3'
+          $process = Start-Process -FilePath $app -WindowStyle Hidden -PassThru
+          try {
+            $deadline = (Get-Date).AddSeconds(20)
+            do {
+              if ($process.HasExited) { throw "Application stopped: $($process.ExitCode)" }
+              if (Test-Path $catalog -PathType Leaf) { break }
+              Start-Sleep -Milliseconds 250
+            } while ((Get-Date) -lt $deadline)
+            if (-not (Test-Path $catalog -PathType Leaf)) { throw 'Local SQLite catalog was not created' }
+          } finally {
+            if (-not $process.HasExited) { Stop-Process -Id $process.Id }
+          }
+      - run: cargo test --workspace --release --features custom-protocol --locked
+      - run: cargo clippy --workspace --release --features custom-protocol --all-targets --locked -- -D warnings
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: unsigned-windows-x64-installers
