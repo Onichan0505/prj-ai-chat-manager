@@ -4,7 +4,7 @@ ChatGPT、Codex、将来のClaude Code対応を対象に、チャットをWindow
 
 ## 現在地
 
-2026年11月29日に、取り込み、分類プレビューと承認、バックアップ・復元を行うデスクトップ試用版をビルドしました。Windows Server 2022の使い捨てランナーで、EXEとMSIのインストール、起動、アンインストールを確認しました。Windows 11では合成データで、取り込み、分類の適用、復元を確認しました。
+2026年11月30日にWindows向けの試用版を更新しました。バックアップに作成日時と理由を表示し、分類プレビューでは適用先がアプリ内であることと、会話ごとのサービス名を確認できます。Windows Server 2022のランナーで、更新後のEXEとMSIのインストール、起動、アンインストールを確認しました。 [ビルドと検証結果](https://github.com/Onichan0505/prj-ai-chat-manager/actions/runs/46297182999)
 
 - **ChatGPT** — 公式エクスポートを取り込み、承認済み候補から公式画面での個別移動を支援します。Windows版の検証では、プロジェクトに移動した会話は「最近の項目」にも残りました。個別アーカイブでは両方の一覧から消え、解除で両方に戻りました。 [検証記録](docs/feasibility-study.md#公式プロジェクトへの移動)
 - **Codex** — 選択したローカル履歴を読み取り、公式の再表示手段へ案内します。Windows版でピン留めと解除を確認しました。App Serverで作ったカスタムセクションのデスクトップ表示は未検証です。 [検証記録](docs/feasibility-study.md#windowsデスクトップ版-codex-のサイドバー)
@@ -13,7 +13,7 @@ ChatGPT、Codex、将来のClaude Code対応を対象に、チャットをWindow
 
 ## 試作を起動する
 
-Windows x64の未署名セットアップEXEとMSIは、非公開リポジトリのGitHub Actionsにあります。どちらか一方を使います。成果物の保持期間は7日です。 [インストーラーのZIP](https://github.com/Onichan0505/prj-ai-chat-manager/actions/runs/46260477642/artifacts/15310636580)
+Windows x64向けの未署名セットアップEXEとMSIが同じZIPに入っています。どちらか一方を使います。GitHubへのサインインが必要です。成果物の保持期間は7日です。 [インストーラーのZIP](https://github.com/Onichan0505/prj-ai-chat-manager/actions/runs/46297182999/artifacts/15325230163)
 
 ### ソースから起動する
 
