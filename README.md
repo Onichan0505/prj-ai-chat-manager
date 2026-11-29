@@ -13,6 +13,10 @@ ChatGPT、Codex、将来のClaude Code対応を対象に、チャットをWindow
 
 ## 試作を起動する
 
+Windows x64の未署名セットアップEXEとMSIは、非公開リポジトリのGitHub Actionsにあります。どちらか一方を使います。成果物の保持期間は7日です。 [インストーラーのZIP](https://github.com/Onichan0505/prj-ai-chat-manager/actions/runs/46260477642/artifacts/15310636580)
+
+### ソースから起動する
+
 WindowsではNode.js 24、Rust 1.100.0 MSVC、Visual Studio C++ Build Tools、Windows SDK、WebView2を用意します。合成データで取り込みを確認してください。
 
 ```powershell

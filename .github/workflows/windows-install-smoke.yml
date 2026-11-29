@@ -1,0 +1,33 @@
+name: Windows installer smoke test
+
+on:
+  push:
+    branches: [feat/phase-1-codex-protocol]
+    paths: ['.github/workflows/windows-install-smoke.yml', 'tests/probes/windows-install-smoke.ps1']
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Windows desktop build run ID
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  install:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: unsigned-windows-x64-installers
+          path: ${{ runner.temp }}/acm-installers
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run || '46260477642' }}
+      - name: Install, start and uninstall both packages
+        shell: pwsh
+        run: ./tests/probes/windows-install-smoke.ps1 (Join-Path $env:RUNNER_TEMP 'acm-installers')
