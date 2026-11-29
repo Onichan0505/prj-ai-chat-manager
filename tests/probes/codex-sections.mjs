@@ -3,16 +3,23 @@ import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { networkInterfaces, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
 const binary = process.argv[2];
-assert.equal(process.platform, 'linux', 'Run this probe inside the offline Linux container');
-assert.ok(Object.values(networkInterfaces()).flat().every(({ internal }) => internal),
-  'Run this probe with container networking disabled');
-assert.ok(binary && binary.startsWith('/'), 'Pass the absolute Codex binary path inside the offline Linux container');
+const windows = process.platform === 'win32';
+if (windows) {
+  assert.equal(process.env.GITHUB_ACTIONS, 'true', 'Run the Windows probe on a disposable GitHub Actions runner');
+  assert.equal(process.env.ACM_CODEX_OUTBOUND_BLOCKED, 'true', 'Block Codex outbound traffic before starting the Windows probe');
+} else {
+  assert.equal(process.platform, 'linux', 'Run this probe inside the offline Linux container');
+  assert.ok(Object.values(networkInterfaces()).flat().every(({ internal }) => internal),
+    'Run this probe with container networking disabled');
+}
+assert.ok(binary && isAbsolute(binary), 'Pass the absolute path of the isolated Codex binary');
 
-const root = await mkdtemp(join(tmpdir(), 'acm-codex-test-'));
+const temporaryDirectory = resolve(tmpdir());
+const root = await mkdtemp(join(temporaryDirectory, 'acm-codex-test-'));
 const codexHome = join(root, 'codex-home');
 const cwd = join(root, 'project');
 const sessionDate = '2026-11-29';
@@ -53,9 +60,20 @@ async function checksum({ file }) {
 }
 
 async function withServer(run) {
+  const windowsEnvironment = windows ? {
+    SystemRoot: process.env.SystemRoot,
+    USERPROFILE: root,
+    APPDATA: root,
+    LOCALAPPDATA: root,
+    TEMP: root,
+    TMP: root,
+  } : {};
   const child = spawn(binary, ['app-server', '--listen', 'stdio://'], {
     cwd,
-    env: { PATH: process.env.PATH, HOME: root, CODEX_HOME: codexHome, CODEX_SQLITE_HOME: codexHome },
+    env: {
+      ...windowsEnvironment, PATH: process.env.PATH,
+      HOME: root, CODEX_HOME: codexHome, CODEX_SQLITE_HOME: codexHome,
+    },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let stderr = '';
@@ -155,7 +173,7 @@ try {
     assert.deepEqual(await sectionOrder(request, destinationId), [target.id, unassigned.id]);
     const { thread } = await request('thread/read', { threadId: target.id, includeTurns: false });
     assert.equal(thread.id, target.id);
-    assert.equal(thread.cwd, cwd);
+    assert.equal(resolve(thread.cwd), resolve(cwd));
     assert.equal(thread.preview, target.preview);
     await move(request, target.id, originId, anchor.id);
     await move(request, unassigned.id, null);
@@ -171,5 +189,6 @@ try {
   assert.deepEqual(await Promise.all(fixtures.map(checksum)), originalContent);
   console.log('PASS: restored order and unassigned state persisted; rollout content unchanged');
 } finally {
+  assert.equal(dirname(resolve(root)), temporaryDirectory);
   await rm(root, { recursive: true, force: true });
 }

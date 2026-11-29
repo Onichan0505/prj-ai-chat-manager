@@ -1,0 +1,47 @@
+name: Codex Windows section probe
+
+on:
+  push:
+    branches: [feat/phase-1-codex-protocol]
+    paths: ['.github/workflows/codex-windows-probe.yml', 'tests/probes/codex-sections.mjs']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sections:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.3'
+      - name: Acquire the pinned official Windows CLI and test synthetic threads
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '0.172.0'
+          $directory = Join-Path $env:RUNNER_TEMP 'codex-sections-probe'
+          New-Item -ItemType Directory -Path $directory | Out-Null
+          npm.cmd pack "@openai/codex@${version}-win32-x64" --ignore-scripts --pack-destination $directory --registry=https://registry.npmjs.org/ --silent
+          if ($LASTEXITCODE) { throw 'Codex package acquisition failed' }
+          $package = Join-Path $directory "openai-codex-${version}-win32-x64.tgz"
+          tar.exe -xzf $package -C $directory
+          if ($LASTEXITCODE) { throw 'Codex package extraction failed' }
+          $binary = @(Get-ChildItem -LiteralPath $directory -Recurse -File -Filter 'codex.exe')
+          if ($binary.Count -ne 1) { throw 'Expected one Codex executable' }
+          if (Get-NetFirewallProfile | Where-Object { $_.Enabled -ne 'True' }) {
+            throw 'All Windows Firewall profiles must be enabled for the probe'
+          }
+          $rule = New-NetFirewallRule -DisplayName "AI Chat Manager synthetic Codex outbound block" -Direction Outbound -Action Block -Program $binary[0].FullName -Profile Any
+          try {
+            $env:ACM_CODEX_OUTBOUND_BLOCKED = 'true'
+            node tests/probes/codex-sections.mjs $binary[0].FullName
+            if ($LASTEXITCODE) { throw 'Synthetic section validation failed' }
+          } finally {
+            Remove-NetFirewallRule -Name $rule.Name
+          }
