@@ -72,6 +72,14 @@ CLIの履歴は `cleanupPeriodDays`（公式の既定値は30日）の影響を�
 - 3件の一覧取得、登録後の `useStateDbOnly` での一覧取得、既存IDのままセクション移動、操作を行った接続での変更通知を確認。再起動後も移動結果が保持され、元のセクションと順序、セクション未割当の状態に復元できた。再度の再起動後も復元結果を確認し、対象ID・作業フォルダと3件のrolloutのSHA-256が一致した。手順は [テスト戦略](test-strategy.md) に記載。 [公式のセクション操作](https://learn.chatgpt.com/docs/app-server#organize-threads-into-sections) [合成rollout形式の参考にしたCodexテスト](https://github.com/openai/codex/blob/main/codex-rs/app-server/tests/common/rollout.rs)
 - 初回の一覧取得は合成プロファイルへのメタデータ登録を許容した。結果が示すのは隔離したLinux環境で操作と復元が成立することまで。Windows側の実行での読取副作用、別プロセスで動くWindowsデスクトップ版での表示と通知、同時編集は引き続き確認する。
 
+### Windows App Serverでのセクション移動
+
+確認日 2026年11月29日（日本時間）。Windows Server 2022の使い捨てランナーで、配布版のCodex CLI `0.172.0` を合成プロファイルから実行した。公式パッケージを取得した後、Windows Firewallで検証用Codex実行ファイルの外向き通信を遮断した。検証には合成セッション3件を使用した。 [Windowsの実行ログ](https://github.com/Onichan0505/prj-ai-chat-manager/actions/runs/46270411381/job/141369850406)
+
+- セクション移動、同じApp Server接続への変更通知、再起動後の保持、元の所属と並び順への復元、未割当への復元を確認した。スレッドID、作業フォルダの実パス、rolloutのSHA-256が一致した。
+- 同じ合成プロファイルで別のApp Serverプロセスを起動し、改めて一覧を取得すると移動と復元が見えた。別プロセスには自動通知が届かなかった。公式仕様の通知対象は操作を処理したApp Serverに接続中のクライアント。 [App Serverの通知仕様](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md#thread-section-moves)
+- 実機に入っているWindowsデスクトップ版のパッケージは `OpenAI.Codex 26.1120.6357.0`。パッケージ情報だけを確認した。Windowsデスクトップ版が分類先を表示する条件、表示中の再読み込みや再起動が必要か、同時編集時に状態を守れるかは、実履歴から隔離したデスクトップ環境で検証するまで未確定。
+
 ### 合成エクスポートの取り込みとWindows配布
 
 - 合成ファイルでChatGPTの分割会話JSON、選択された分岐、ID重複、対応外入力と不正なZIP名、Codex JSONLの未知イベントと末尾の書きかけを確認した。対応ファイル名とフィールドは試作で確認した形式に限られる。実エクスポートの網羅性は未検証。 [合成データのテスト](../crates/chat-import/tests/synthetic.rs) [公式エクスポート](https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data)

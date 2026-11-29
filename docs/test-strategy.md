@@ -66,7 +66,9 @@ docker @containerArgs
 if ($LASTEXITCODE) { throw 'Codex section probe failed' }
 ```
 
-合成rolloutの作成、App Serverの起動と再起動、移動・復元、SHA-256照合は [検証スクリプト](../tests/probes/codex-sections.mjs) が実施する。Codex CLIは一時領域や読み取り専用の環境ではPATHエイリアスを作れないと警告することがある。成功の判定には3つの `PASS` と終了コード0を使う。Windowsデスクトップ版の表示確認は別の受入テストとする。 [Dockerのネットワークなし構成](https://docs.docker.com/engine/network/drivers/none/) [App Serverのセクション操作](https://learn.chatgpt.com/docs/app-server#organize-threads-into-sections)
+合成rolloutの作成、App Serverの起動と再起動、移動・復元、別プロセスでの再読込、SHA-256照合は [検証スクリプト](../tests/probes/codex-sections.mjs) が実施する。Codex CLIは一時領域や読み取り専用の環境ではPATHエイリアスを作れないと警告することがある。成功の判定には4つの `PASS` と終了コード0を使う。Windows版CLIは新しいランナーで直接検証する。 [Windowsの検証ワークフロー](../.github/workflows/codex-windows-probe.yml) [Dockerのネットワークなし構成](https://docs.docker.com/engine/network/drivers/none/) [App Serverのセクション操作](https://learn.chatgpt.com/docs/app-server#organize-threads-into-sections)
+
+Windowsデスクトップ版の受入テストは隔離したGUI環境で実施する。表示中のサイドバーで、承認済みの会話と既存の未変更行を確認する。App Serverで移動した直後、一覧の再読み込み後、デスクトップ再起動後のうち、どの段階で反映されたかを記録する。復元後は所属・順序、対象以外の会話の表示、スレッドIDと作業フォルダを照合する。
 
 ## デスクトップ試作のテスト
 
