@@ -1,0 +1,59 @@
+# 依存関係・ビルド・テスト出力
+node_modules/
+dist/
+target/
+coverage/
+.vite/
+playwright-report/
+test-results/
+*.tsbuildinfo
+*.exe
+*.msi
+
+# 運用データ・取得した履歴・バックアップ
+/data/
+/local-data/
+/imports/
+/exports/
+/backups/
+/logs/
+/.acm-local/
+/.codex/
+/.claude/
+.claude.json
+auth.json
+credentials.json
+storageState.json
+conversations*.json
+chat.html
+rollout-*.jsonl
+session_index.jsonl
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.log
+*.jsonl
+*.zip
+*.gguf
+*.onnx
+*.onnx_data
+# テストで管理するJSONLとZIPは合成データ専用ディレクトリに限定
+!/tests/fixtures/synthetic/**/*.jsonl
+!/tests/fixtures/synthetic/**/*.zip
+
+# 環境変数・認証・署名鍵
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# OS・エディター
+Thumbs.db
+Desktop.ini
+.DS_Store
+.idea/
