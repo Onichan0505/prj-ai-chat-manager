@@ -36,3 +36,34 @@
 - 日本語ローカル分類の方法と採用基準は[技術選定](technology-selection.md)に従う。データセット、実行条件、結果を合成データとともに再現できるようにする。
 
 根拠はツールの公式資料と連携先の公開仕様。 [Vitest](https://vitest.dev/guide/) [Tauri WebDriver](https://v2.tauri.app/develop/tests/webdriver/) [Playwright](https://playwright.dev/docs/intro) [Codex App Server](https://learn.chatgpt.com/docs/app-server) [RustSec](https://github.com/rustsec/rustsec) [npm audit](https://docs.npmjs.com/cli/commands/npm-audit/)
+
+## Phase 1のCodex App Server検証を再現する
+
+2026年11月29日にWindows上のDocker DesktopのLinuxエンジンで実施した。リポジトリのルートで以下のPowerShellを実行する。画像とCodexパッケージの取得でDocker Hubとnpmレジストリに接続する。検証コンテナの通信は無効化し、読み込ませるホストファイルは公開アーカイブと検証スクリプトの2点に限定する。 `$version` を `0.171.0-alpha.13` に変えるともう一方の検証を再現できる。
+
+```powershell
+$version = '0.172.0'
+$image = 'node@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530'
+$packages = Join-Path ([IO.Path]::GetTempPath()) 'acm-codex-protocol-packages'
+New-Item -ItemType Directory -Path $packages -Force | Out-Null
+docker pull $image
+if ($LASTEXITCODE) { throw 'Docker image download failed' }
+npm.cmd pack "@openai/codex@${version}-linux-x64" --ignore-scripts --pack-destination $packages --registry=https://registry.npmjs.org/
+if ($LASTEXITCODE) { throw 'Codex package download failed' }
+
+$archive = Join-Path $packages "openai-codex-${version}-linux-x64.tgz"
+$probe = (Resolve-Path -LiteralPath 'tests/probes/codex-sections.mjs').Path
+$containerArgs = @(
+  'run', '--rm', '--pull', 'never', '--network', 'none', '--read-only',
+  '--tmpfs', '/tmp:exec,size=1g', '--cap-drop', 'ALL',
+  '--security-opt', 'no-new-privileges', '--user', '1000:1000',
+  '--mount', "type=bind,source=$archive,target=/fixture/codex.tgz,readonly",
+  '--mount', "type=bind,source=$probe,target=/fixture/probe.mjs,readonly",
+  $image, 'sh', '-eu', '-c',
+  'tar -xzf /fixture/codex.tgz -C /tmp; exe=/tmp/package/vendor/x86_64-unknown-linux-musl/bin/codex; "$exe" --version; node /fixture/probe.mjs "$exe"'
+)
+docker @containerArgs
+if ($LASTEXITCODE) { throw 'Codex section probe failed' }
+```
+
+合成rolloutの作成、App Serverの起動と再起動、移動・復元、SHA-256照合は [検証スクリプト](../tests/probes/codex-sections.mjs) が実施する。Codex CLIは一時領域や読み取り専用の環境ではPATHエイリアスを作れないと警告することがある。成功の判定には3つの `PASS` と終了コード0を使う。Windowsデスクトップ版の表示確認は別の受入テストとする。 [Dockerのネットワークなし構成](https://docs.docker.com/engine/network/drivers/none/) [App Serverのセクション操作](https://learn.chatgpt.com/docs/app-server#organize-threads-into-sections)

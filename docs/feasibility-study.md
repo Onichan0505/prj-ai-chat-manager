@@ -59,7 +59,15 @@ CLIの履歴は `cleanupPeriodDays`（公式の既定値は30日）の影響を�
 
 確認日 2026年11月29日（日本時間）。以下はPhase 0時点の環境記録に対する追記。
 
+### Windows版CLIのスキーマ
+
 - Windowsの現在のシェルでNode.js `v24.22.3` とnpm `11.19.1` を確認。RustとCargoはPATH上で未検出。出典は `node --version`、`npm.cmd --version`、`Get-Command` のローカル出力。
 - インストール済みのCodex CLI `0.171.0-alpha.13.2` で、`CODEX_HOME` と `CODEX_SQLITE_HOME` を同じ空の一時ディレクトリへ向け、`codex app-server generate-json-schema --out <dir>` を通常版と `--experimental` 付きで実行した。どちらの生成も成功し、指定したプロファイル内のファイル件数は終了時に0件だった。本番プロファイルやチャットは使っていない。出典はローカルCLIの版情報、ヘルプ、生成スキーマ。 [公式のスキーマ生成手順](https://learn.chatgpt.com/docs/app-server)
 - 通常版スキーマに `thread/list`、`thread/read`、`thread/turns/list`、`threadSection/list`、`threadSection/create`、`thread/section/move` が存在する。 `ThreadListParams` に `useStateDbOnly`、`ThreadSectionMoveParams` に `threadId`、`sectionId`、`beforeThreadId` がある。 `thread/metadata/update` の更新対象はGit情報（ブランチ、リモートURL、SHA）。一覧の `cwd` は取得時の絞り込み項目で、移動パラメーターには含まれない。出典はこの版が生成した `ClientRequest.json` と各パラメータースキーマ。
-- 今回はスキーマ生成まで。RPCの起動時副作用、外向き通信、代替プロセスの認証領域への非接触、Windows版サイドバーへの反映と復元、安定版との互換性は未検証。これらは合成データまたは別途承認したテスト環境で確認する。
+- Windows版はスキーマ生成まで。RPCの起動時副作用、認証領域への非接触、外向き通信、サイドバーへの反映と復元は未検証。
+
+### ネットワークなしのLinux環境での操作と復元
+
+- Linux x64のCodex CLI `0.172.0`（安定版）と `0.171.0-alpha.13` の両方で、公式App Serverを起動して検証した。公開パッケージと検証スクリプトだけを読み取り専用でコンテナに渡し、ネットワークは無効化した。セッション3件と空のプロファイルをコンテナ内で生成した。 [公式App Server](https://learn.chatgpt.com/docs/app-server) [Codex公式npmパッケージ](https://www.npmjs.com/package/@openai/codex) [Dockerのネットワークなし構成](https://docs.docker.com/engine/network/drivers/none/)
+- 3件の一覧取得、登録後の `useStateDbOnly` での一覧取得、既存IDのままセクション移動、操作を行った接続での変更通知を確認。再起動後も移動結果が保持され、元のセクションと順序、セクション未割当の状態に復元できた。再度の再起動後も復元結果を確認し、対象ID・作業フォルダと3件のrolloutのSHA-256が一致した。手順は [テスト戦略](test-strategy.md) に記載。 [公式のセクション操作](https://learn.chatgpt.com/docs/app-server#organize-threads-into-sections) [合成rollout形式の参考にしたCodexテスト](https://github.com/openai/codex/blob/main/codex-rs/app-server/tests/common/rollout.rs)
+- 初回の一覧取得は合成プロファイルへのメタデータ登録を許容した。結果が示すのは隔離したLinux環境で操作と復元が成立することまで。Windows側の実行での読取副作用、別プロセスで動くWindowsデスクトップ版での表示と通知、同時編集は引き続き確認する。
