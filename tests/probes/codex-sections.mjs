@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -18,7 +18,7 @@ if (windows) {
 }
 assert.ok(binary && isAbsolute(binary), 'Pass the absolute path of the isolated Codex binary');
 
-const temporaryDirectory = resolve(tmpdir());
+const temporaryDirectory = await realpath(tmpdir());
 const root = await mkdtemp(join(temporaryDirectory, 'acm-codex-test-'));
 const codexHome = join(root, 'codex-home');
 const cwd = join(root, 'project');
@@ -173,7 +173,7 @@ try {
     assert.deepEqual(await sectionOrder(request, destinationId), [target.id, unassigned.id]);
     const { thread } = await request('thread/read', { threadId: target.id, includeTurns: false });
     assert.equal(thread.id, target.id);
-    assert.equal(resolve(thread.cwd), resolve(cwd));
+    assert.equal(await realpath(thread.cwd), await realpath(cwd));
     assert.equal(thread.preview, target.preview);
     await move(request, target.id, originId, anchor.id);
     await move(request, unassigned.id, null);
@@ -185,6 +185,18 @@ try {
     assert.deepEqual(await sectionOrder(request, originId), [target.id, anchor.id]);
     const { data } = await request('thread/list', { ...listParams, sectionId: null });
     assert.deepEqual(data.map(({ id }) => id), [unassigned.id]);
+  });
+  await withServer(async (reader, notifications) => {
+    assert.deepEqual(await sectionOrder(reader, originId), [target.id, anchor.id]);
+    await withServer(async (writer) => {
+      await move(writer, target.id, destinationId);
+      assert.deepEqual(await sectionOrder(reader, destinationId), [target.id]);
+      await move(writer, target.id, originId, anchor.id);
+      assert.deepEqual(await sectionOrder(reader, originId), [target.id, anchor.id]);
+    });
+    const crossProcessNotification = notifications.some(({ method, params }) =>
+      method === 'thread/section/changed' && params.threadId === target.id);
+    console.log(`PASS: a second server saw the move and restore on refresh; cross-process notification observed: ${crossProcessNotification}`);
   });
   assert.deepEqual(await Promise.all(fixtures.map(checksum)), originalContent);
   console.log('PASS: restored order and unassigned state persisted; rollout content unchanged');
