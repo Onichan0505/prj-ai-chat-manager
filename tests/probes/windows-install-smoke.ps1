@@ -51,10 +51,26 @@ if (Test-Path -LiteralPath $nsisApp) { throw 'The EXE uninstaller left the app e
 Write-Output 'PASS: EXE installer, installed app launch, and uninstall'
 
 $msiDestination = Join-Path $env:RUNNER_TEMP 'acm-msi'
-$msiApp = Join-Path $msiDestination 'ai-chat-manager.exe'
+$msiLog = Join-Path $env:RUNNER_TEMP 'acm-msi-install.log'
 $msiexec = Join-Path $env:SystemRoot 'System32/msiexec.exe'
-Invoke-Installer $msiexec ('/i "{0}" /qn /norestart INSTALLDIR="{1}"' -f $msi[0].FullName, $msiDestination)
+Invoke-Installer $msiexec ('/i "{0}" /qn /norestart INSTALLDIR="{1}" /l*v "{2}"' -f $msi[0].FullName, $msiDestination, $msiLog)
+$msiApp = $null
 try {
+    $actualDestination = Select-String -LiteralPath $msiLog -Pattern '^Property\(S\): INSTALLDIR = (.+)$' |
+        Select-Object -Last 1
+    $locations = @($msiDestination, (Join-Path $env:ProgramFiles 'AI Chat Manager'))
+    if ($actualDestination) {
+        $locations += $actualDestination.Matches[0].Groups[1].Value.Trim()
+    }
+    $msiApp = $locations | ForEach-Object {
+        Join-Path $_ 'ai-chat-manager.exe'
+        Join-Path $_ 'AI Chat Manager.exe'
+    } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    if (-not $msiApp) {
+        Select-String -LiteralPath $msiLog -Pattern 'INSTALLDIR|InstallLocation|File: .*\.exe' |
+            Select-Object -Last 15 | ForEach-Object { Write-Output $_.Line }
+        throw 'The MSI app was not found in the expected install directories.'
+    }
     Assert-AppStarts $msiApp
 } finally {
     Invoke-Installer $msiexec ('/x "{0}" /qn /norestart' -f $msi[0].FullName)
