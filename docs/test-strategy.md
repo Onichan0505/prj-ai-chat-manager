@@ -73,3 +73,5 @@ if ($LASTEXITCODE) { throw 'Codex section probe failed' }
 - `cargo test --workspace --locked` で合成ZIP/JSONL、再取り込み、分類の承認、復元の前後、モデル出力と分類ルールの整合性、ChatGPTの手動移動記録を検証する。
 - `npm run build` でTypeScriptを型チェックして組み込み資産を生成する。[ブラウザー検証](../tests/probes/browser-classification.mjs) はPlaywrightを用いて合成データをWASMで分類し、適用ボタンと外部通信なしを確認する。Tauri IPCはモックで、SQLiteはRustテストで確認する。
 - Windows用の試作パッケージは [Windowsビルド](../.github/workflows/windows-build.yml) を実行して確認する。インストーラーの起動とWebView2の通信観測はWindows端末上で行う。
+
+再現時は合成ファイルを [生成スクリプト](../tests/probes/make-synthetic-fixtures.ps1) で作成する。ブラウザーの分類検証には、[モデル配置](technology-selection.md#試作のモデル配置) の4ファイルを一時フォルダの `models/Xenova/multilingual-e5-small` に置き、同じ一時フォルダへ `playwright-core` をインストールする。リポジトリのルートで `node tests/probes/browser-classification.mjs <一時フォルダ> <Chromiumの実行ファイル>` を実行する。普段のブラウザープロファイルは使わない。
