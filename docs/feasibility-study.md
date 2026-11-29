@@ -54,3 +54,12 @@ CLIの履歴は `cleanupPeriodDays`（公式の既定値は30日）の影響を�
 - OmnilogueはCodex、Claude Codeなどの履歴を閲覧・検索するオフライン構成を掲げる。取り込みと表示の比較対象。 [Omnilogue](https://github.com/jhlee0409/omnilogue)
 - Codex Session ExplorerはCodex履歴の読み取り専用CLIを掲げる。読み取りと復旧責務を分ける参考。 [Codex Session Explorer](https://github.com/AugurCognito/codex-session-explorer)
 - Codex本体の公開ソースとClaudeの公式SDKサンプルを機能検証に優先する。第三者OSSの取得・実行・コード転用は行っていない。採用を検討する場合は版、ライセンス、更新状況、通信、認証領域への接触を確認する。 [Codex](https://github.com/openai/codex) [Claude Cookbook](https://platform.claude.com/cookbook/claude-agent-sdk-05-building-a-session-browser)
+
+## Phase 1の実機記録
+
+確認日 2026年11月29日（日本時間）。以下はPhase 0時点の環境記録に対する追記。
+
+- Windowsの現在のシェルでNode.js `v24.22.3` とnpm `11.19.1` を確認。RustとCargoはPATH上で未検出。出典は `node --version`、`npm.cmd --version`、`Get-Command` のローカル出力。
+- インストール済みのCodex CLI `0.171.0-alpha.13.2` で、`CODEX_HOME` と `CODEX_SQLITE_HOME` を同じ空の一時ディレクトリへ向け、`codex app-server generate-json-schema --out <dir>` を通常版と `--experimental` 付きで実行した。どちらの生成も成功し、指定したプロファイル内のファイル件数は終了時に0件だった。本番プロファイルやチャットは使っていない。出典はローカルCLIの版情報、ヘルプ、生成スキーマ。 [公式のスキーマ生成手順](https://learn.chatgpt.com/docs/app-server)
+- 通常版スキーマに `thread/list`、`thread/read`、`thread/turns/list`、`threadSection/list`、`threadSection/create`、`thread/section/move` が存在する。 `ThreadListParams` に `useStateDbOnly`、`ThreadSectionMoveParams` に `threadId`、`sectionId`、`beforeThreadId` がある。 `thread/metadata/update` の更新対象はGit情報（ブランチ、リモートURL、SHA）。一覧の `cwd` は取得時の絞り込み項目で、移動パラメーターには含まれない。出典はこの版が生成した `ClientRequest.json` と各パラメータースキーマ。
+- 今回はスキーマ生成まで。RPCの起動時副作用、外向き通信、代替プロセスの認証領域への非接触、Windows版サイドバーへの反映と復元、安定版との互換性は未検証。これらは合成データまたは別途承認したテスト環境で確認する。
