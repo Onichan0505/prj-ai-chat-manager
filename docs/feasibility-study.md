@@ -71,3 +71,8 @@ CLIの履歴は `cleanupPeriodDays`（公式の既定値は30日）の影響を�
 - Linux x64のCodex CLI `0.172.0`（安定版）と `0.171.0-alpha.13` の両方で、公式App Serverを起動して検証した。公開パッケージと検証スクリプトだけを読み取り専用でコンテナに渡し、ネットワークは無効化した。セッション3件と空のプロファイルをコンテナ内で生成した。 [公式App Server](https://learn.chatgpt.com/docs/app-server) [Codex公式npmパッケージ](https://www.npmjs.com/package/@openai/codex) [Dockerのネットワークなし構成](https://docs.docker.com/engine/network/drivers/none/)
 - 3件の一覧取得、登録後の `useStateDbOnly` での一覧取得、既存IDのままセクション移動、操作を行った接続での変更通知を確認。再起動後も移動結果が保持され、元のセクションと順序、セクション未割当の状態に復元できた。再度の再起動後も復元結果を確認し、対象ID・作業フォルダと3件のrolloutのSHA-256が一致した。手順は [テスト戦略](test-strategy.md) に記載。 [公式のセクション操作](https://learn.chatgpt.com/docs/app-server#organize-threads-into-sections) [合成rollout形式の参考にしたCodexテスト](https://github.com/openai/codex/blob/main/codex-rs/app-server/tests/common/rollout.rs)
 - 初回の一覧取得は合成プロファイルへのメタデータ登録を許容した。結果が示すのは隔離したLinux環境で操作と復元が成立することまで。Windows側の実行での読取副作用、別プロセスで動くWindowsデスクトップ版での表示と通知、同時編集は引き続き確認する。
+
+### 合成エクスポートの取り込みとWindows配布
+
+- 合成ファイルでChatGPTの分割会話JSON、選択された分岐、ID重複、対応外入力と不正なZIP名、Codex JSONLの未知イベントと末尾の書きかけを確認した。対応ファイル名とフィールドは試作で確認した形式に限られる。実エクスポートの網羅性は未検証。 [合成データのテスト](../crates/chat-import/tests/synthetic.rs) [公式エクスポート](https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data)
+- 現端末はWindows Homeで、Windows Sandboxを使えない。Visual Studio Communityは登録されているが、必要なMSVC C++コンポーネントとWindows SDKは確認できなかった。TauriビルドはGitHub ActionsのWindowsランナーでも確認できる構成を追加した。Windows版Codexを別プロファイルで動かすGUI検証環境と、インストール・アンインストールの実機テストが残る。 [Windows Sandboxの対応範囲](https://learn.microsoft.com/en-us/windows/security/application-security/application-isolation/windows-sandbox/) [Tauriのビルド要件](https://v2.tauri.app/start/prerequisites/)

@@ -4,12 +4,27 @@ ChatGPT、Codex、将来のClaude Code対応を対象に、チャットをWindow
 
 ## 現在地
 
-2026年11月29日にPhase 0のレビューが完了し、Phase 1の技術検証を開始しました。Codex App Serverのセクション移動と復元を、ネットワークなしのLinuxコンテナで合成データを使って確認しました。Windows版のサイドバーへの反映、アプリ実装、インストーラー生成は未実施です。
+2026年11月29日にPhase 0のレビューが完了しました。Phase 1の検証と並行して、取り込み、分類プレビューと承認、バックアップ・復元を行うデスクトップ試作を作っています。実データを使った動作とWindows版Codexのサイドバーへの反映は未検証です。
 
 - **ChatGPT** — ユーザーが取得した公式エクスポートを取り込みます。承認済み候補から公式画面での個別移動を支援します。公式の個人向け一括移動経路は確認できていません。
 - **Codex** — ローカル履歴を読み取り、公式の再表示手段へ案内します。App Serverによるセクション移動のWindows版への反映を、独立した実機検証で確認します。
 - **分類と適用** — 編集可能なジャンルとルール、ローカルAI候補、プレビューとDry Run、承認後のアプリ内一括適用、バックアップ・復元を計画しています。
 - **配布** — Windows 11 x64を最初の対象とし、ユーザー単位のセットアップEXEとMSIのビルドを検証します。
+
+## 試作を起動する
+
+WindowsではNode.js 24、Rust 1.100.0 MSVC、Visual Studio C++ Build Tools、Windows SDK、WebView2を用意します。合成データで取り込みを確認してください。
+
+```powershell
+npm.cmd ci --ignore-scripts
+npm.cmd run tauri -- dev
+```
+
+合成ファイルはPowerShellで `./tests/probes/make-synthetic-fixtures.ps1` を実行すると生成できます。
+
+取り込み対象はChatGPTの会話JSONを含むZIP、またはユーザーが選択したCodexのrollout JSONLです。分類の適用先はアプリ内で、ChatGPTへの移動は承認した予定をもとに公式画面で手動操作します。
+
+キーワードルールは追加モデルなしで使えます。ローカルAIのモデルを用意する場合は、[モデルの配置手順](docs/technology-selection.md#試作のモデル配置)を参照してください。
 
 ## 文書
 

@@ -1,0 +1,38 @@
+{
+  "productName": "AI Chat Manager",
+  "identifier": "com.aichatmanager.desktop",
+  "version": "0.1.0",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build",
+    "devUrl": "http://127.0.0.1:1420",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      { "label": "main", "title": "AI Chat Manager", "width": 1280, "height": 820, "minWidth": 820, "minHeight": 600 }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost",
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$APPLOCALDATA/models/Xenova/multilingual-e5-small/config.json",
+          "$APPLOCALDATA/models/Xenova/multilingual-e5-small/tokenizer.json",
+          "$APPLOCALDATA/models/Xenova/multilingual-e5-small/tokenizer_config.json",
+          "$APPLOCALDATA/models/Xenova/multilingual-e5-small/onnx/model_quantized.onnx"
+        ]
+      },
+      "capabilities": ["main"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "icon": ["icons/icon.png", "icons/icon.ico"],
+    "windows": {
+      "nsis": { "installMode": "currentUser" },
+      "webviewInstallMode": { "type": "offlineInstaller" }
+    }
+  }
+}

@@ -32,3 +32,5 @@ ChatGPTではユーザーが管理する公式エクスポートと、個別移�
 ## 実装レビューの参照
 
 権限、入力処理、CIは以下の資料を基準に確認する。監査の外部問い合わせは開発環境で依存メタデータに限定し、実履歴を扱う実行環境からは行わない。 [Tauri Capabilities](https://v2.tauri.app/security/capabilities/) [Tauri CSP](https://v2.tauri.app/security/csp/) [OWASPのプロンプトインジェクション対策](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html) [RustSec](https://github.com/rustsec/rustsec) [npm audit](https://docs.npmjs.com/cli/commands/npm-audit/) [GitHub Actionsのセキュリティ](https://docs.github.com/en/actions/reference/security/secure-use)
+
+試作の埋め込み推論はアプリ同梱のWASMで実行する。CSPは同梱資産、Tauri IPC、モデルファイルのローカル配信を許可する。モデル資産の許可対象は固定の4ファイルで、外部モデル取得と推論履歴のキャッシュを無効にしている。Rust側で入力サイズと出力先IDを検証し、適用にはユーザーが選択した候補とプレビューの確認を必要とする。DPAPIによるバックアップ暗号化とWindows上の通信観測は今後の検証。 [ONNX Runtime Web](https://onnxruntime.ai/docs/tutorials/web/env-flags-and-session-options.html)

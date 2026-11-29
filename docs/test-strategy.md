@@ -67,3 +67,9 @@ if ($LASTEXITCODE) { throw 'Codex section probe failed' }
 ```
 
 合成rolloutの作成、App Serverの起動と再起動、移動・復元、SHA-256照合は [検証スクリプト](../tests/probes/codex-sections.mjs) が実施する。Codex CLIは一時領域や読み取り専用の環境ではPATHエイリアスを作れないと警告することがある。成功の判定には3つの `PASS` と終了コード0を使う。Windowsデスクトップ版の表示確認は別の受入テストとする。 [Dockerのネットワークなし構成](https://docs.docker.com/engine/network/drivers/none/) [App Serverのセクション操作](https://learn.chatgpt.com/docs/app-server#organize-threads-into-sections)
+
+## デスクトップ試作のテスト
+
+- `cargo test --workspace --locked` で合成ZIP/JSONL、再取り込み、分類の承認、復元の前後、モデル出力と分類ルールの整合性、ChatGPTの手動移動記録を検証する。
+- `npm run build` でTypeScriptを型チェックして組み込み資産を生成する。[ブラウザー検証](../tests/probes/browser-classification.mjs) はPlaywrightを用いて合成データをWASMで分類し、適用ボタンと外部通信なしを確認する。Tauri IPCはモックで、SQLiteはRustテストで確認する。
+- Windows用の試作パッケージは [Windowsビルド](../.github/workflows/windows-build.yml) を実行して確認する。インストーラーの起動とWebView2の通信観測はWindows端末上で行う。

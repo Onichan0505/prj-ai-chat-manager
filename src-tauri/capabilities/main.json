@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "Allow the local window to invoke application commands.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
